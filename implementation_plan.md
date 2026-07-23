@@ -644,7 +644,7 @@ otherwise mark the view for checking.
       be told. Loading a file adds the blank lines typing would have made, so
       paragraph breaks are visible. Blank lines at the end of a page are no
       longer serialized.
-- [ ] **#599** — rebase on #598; fix its findings. (The warning
+- [x] **#599** — rebased on #598; its findings fixed. (The warning
       about images that can't be loaded is already in #598.)
 - [ ] Merge #598 and #599 back to back, so users never see the version with
       both the toggle and the new editor.
