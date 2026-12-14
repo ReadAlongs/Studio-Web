@@ -14,6 +14,7 @@ import {
 } from "@angular/core";
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from "@angular/forms";
 
+import { G2pErrors, findG2pErrors, setG2pErrors } from "./g2p-errors";
 import {
   continueAfterPageBreakSelection,
   emptyDoc,
@@ -69,6 +70,7 @@ export class TiptapTextEditorComponent
       element: this.editorContainer.nativeElement,
       extensions: [
         ...schemaExtensions,
+        G2pErrors,
         // `sentence`, not `paragraph`, is the textblock in this schema, so
         // the default placeholder traversal (which doesn't descend into
         // non-textblock parents) would never reach it without this.
@@ -149,6 +151,26 @@ export class TiptapTextEditorComponent
     // same situation as Enter on an already-selected pagebreak, so this
     // reuses that fix (schema/nodes.ts) to add somewhere to keep typing.
     continueAfterPageBreakSelection(editor);
+  }
+
+  /**
+   * Highlights the words that g2p couldn't process. Returns false if none of
+   * them could be found, e.g. because the text has changed since.
+   */
+  showG2pErrors(errorWords: string[], partialRas: string): boolean {
+    const editor = this.editor;
+    if (!editor) {
+      return false;
+    }
+    const ranges = findG2pErrors(editor.state.doc, errorWords, partialRas);
+    editor.view.dispatch(setG2pErrors(editor.state, ranges));
+    return ranges.length > 0;
+  }
+
+  clearG2pErrors(): void {
+    if (this.editor) {
+      this.editor.view.dispatch(setG2pErrors(this.editor.state, []));
+    }
   }
 
   writeValue(doc: PMNode | null): void {
