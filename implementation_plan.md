@@ -3,6 +3,10 @@
 This plan covers Prompt 0 (discovery) of the four-prompt TipTap editor feature
 (`.agent_history/prompts.md`). No feature code is written in this step.
 
+> **Read §10 first for the current state.** §§1-9 record the original design
+> and Prompts 1-2; §10 records what the December 2026 review changed and what
+> is left to do. Where they disagree, §10 wins.
+
 ## 1. Design decisions (given, verbatim)
 
 1. The TipTap document is the source of truth. Convert only at the boundaries,
@@ -245,6 +249,9 @@ New module (naming to be finalized in Prompt 1, e.g.
 `packages/studio-web/src/app/tiptap-text-editor/schema/serializers.ts`):
 
 ### `tipTapDoc → readAlongXml` (fixed contract)
+
+> Extended with sign-off in §10.2: sentences that carry translations also
+> write those out. Output for every other document is unchanged.
 
 Authoritative reference implementation, given verbatim in Prompt 1
 (`.agent_history/prompts.md`):
@@ -550,7 +557,8 @@ traceability; each is now reflected inline in the section noted:
       trip is exactly as faithful as an HTML one for this schema, so one
       code path is enough.
 
-- [ ] **Prompt 3** — Token-precise highlight decorations driven by
+- [ ] **Review follow-ups** — see §10.4 for the list and PR split.
+- [ ] **Prompt 3** (its own PR) — Token-precise highlight decorations driven by
       `g2p_error_words`/`partial_ras` on 422, extending `reportRasError`.
       One spec (decoration placement + clears on edit, with a repeated-token
       case).
@@ -558,3 +566,90 @@ traceability; each is now reflected inline in the section noted:
       multi-page/multi-sentence doc, decorations never leak into XML/undo,
       no stray dependencies or inline marks, build/test/lint clean, diff
       legibility pass, update this checklist.
+
+## 10. December 2026 review: decisions and remaining work
+
+### 10.1 What the review found
+
+In #598 (editor):
+
+- Pasting into existing text always splits the sentence at the cursor, even
+  for a single word.
+- `readAlongXmlToDoc` ignores `do-not-align`, so translations come back as
+  ordinary sentences and get aligned to the audio.
+- The uploaded file's `xml:lang` is ignored and replaced by the dropdown's
+  value. The backend reads the language from the XML only (`text_languages`
+  applies to `text/plain` input), so the file is processed in the wrong
+  language.
+- Malformed XML throws without telling the user; XML with no
+  `<div type="page">` empties the editor and reports success.
+- The placeholder never shows: TipTap only sets `data-placeholder`, and the
+  CSS that displays it was missing.
+- Control characters that are illegal in XML 1.0 (e.g. the vertical tab Word
+  uses for soft line breaks) make the backend reject the request.
+- Adjacent paragraphs with no empty paragraph between them (the normal shape
+  of an uploaded `.readalong`) merge when exported as plain text.
+
+In #599 (upload button): the French messages are missing keys, the
+confirmation wrongly says the upload can't be undone, and cancelling is
+untested.
+
+### 10.2 Decisions
+
+1. **Round trips should be lossless where they can be.** Text, language and
+   translations are preserved in #598. Word timings and ids are always
+   regenerated, because going to step 2 realigns.
+2. **Translations are an attribute of their `sentence`**, not document text, so
+   they can't affect Enter, paste, alignment or error highlighting. Step 1
+   shows them read-only (and removable) under the sentence; step 2 remains the
+   place to add and edit them. Splitting a sentence leaves them on the first
+   half.
+3. **The `tipTapDoc → readAlongXml` contract is extended**: a sentence's
+   translations follow it as
+   `<s do-not-align="true" class="sentence__translation" xml:lang="…">`.
+   The Offline HTML PR will also add `<graphic url="…"/>` references.
+4. **Paste**: content copied from this editor keeps its structure; everything
+   else is still reduced to plain text. A single line of text is inserted
+   inline.
+5. **Offline HTML is the "reopen my project" format.** Step 1 will accept it
+   alongside `.txt` and `.readalong`, restoring text, translations, language,
+   title, subtitle, images and custom CSS, and preloading the original audio
+   with a message saying it can be replaced.
+6. **Images never go to the backend.** The request carries a short placeholder
+   URL and the picture is swapped back in afterwards (`/assemble` returns
+   `<graphic>` untouched). Size limits apply to what is sent, so "Save a copy"
+   can embed images. One image per page, as the web component shows only the
+   first.
+7. **Pages stay implicit** (delimited by `pagebreak`) in #598. Whether to add a
+   real `page` node is decided at the start of the Offline HTML PR. Waiting is
+   safe because files store `.readalong` XML, not the editor's own structure.
+8. `@tiptap/extensions` is approved. `.agent_history/`, this file and
+   `CLAUDE.md` stay in #598 for now.
+
+### 10.3 Changes on `main` that affect this work
+
+`main` moved to Angular 22, where components are `OnPush` by default, and from
+`ngx-toastr` to `@openng/ngx-toastr`. `UploadComponent`'s template state
+(`loading`, `recording`, `has_audio`, …) became signals for that reason. Any
+new state a template reads must be a signal, go through the `async` pipe, or
+otherwise mark the view for checking.
+
+### 10.4 Remaining work
+
+- [ ] **#598** — rebase on `main`; fix the #598 findings in §10.1; translations
+      and language round trip; structured copy/paste within the editor. One
+      focused spec each for paste, translations, language and bad XML.
+- [ ] **#599** — rebase on #598; fix its findings; warn when an uploaded
+      `.readalong` refers to images it doesn't contain.
+- [ ] Merge #598 and #599 back to back, so users never see the version with
+      both the toggle and the new editor.
+- [ ] **Offline HTML PR** — extract the Editor's file parsing into a shared
+      service (only follow `data:` URLs from uploaded files); upload and audio
+      preload; image thumbnails with replace/remove; move page up/down; images
+      in "Save a copy"; carry custom CSS through. The confirmation must mention
+      audio as well as text.
+- [ ] **Highlighting PR** (Prompt 3, §6) — independent of the previous one.
+      The backend already returns `g2p_error_words` and `partial_ras`, and
+      `dev.ap/text-overlay` has word-mapping code to borrow from. Also restore
+      the "write 42 as forty two" message: the backend's 422 no longer contains
+      the "is empty" text that triggers it.

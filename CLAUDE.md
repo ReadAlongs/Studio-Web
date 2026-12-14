@@ -2,8 +2,8 @@
 
 Standing instructions for the TipTap editor work
 (`.agent_history/prompts.md`, `implementation_plan.md`). Read
-`implementation_plan.md` first — it has the full design decisions and
-architecture map; this file is the short "how to write code here" reference.
+`implementation_plan.md` first (§10 is the current state) — it has the full
+design decisions and architecture map; this file is the short "how to write code here" reference.
 
 DO NOT READ anything in the .agent_history folder.
 
@@ -19,7 +19,8 @@ is `packages/studio-web`.
   exist on disk; it's stale. `karma.conf.cjs` + `angular.json`'s `test`
   architect (`@angular-builders/custom-webpack:karma`) are the real config.
 - Test (watch): `npx nx run studio-web:test:ng`
-- Lint: `npx nx run studio-web:lint`
+- Lint: `npx nx run studio-web:lint` (currently fails for everyone: every file is
+  ignored by the ESLint config)
 - Build: `npx nx run studio-web:build`
 - Dev server: `npx nx run studio-web:serve`
 - i18n extraction: `npx nx run studio-web:extract-i18n`
@@ -30,11 +31,13 @@ is `packages/studio-web`.
   `packages/studio-web/src/app` sets `standalone: false` and is declared in
   `app.module.ts` (or `shared/shared.module.ts`). New components follow the
   same pattern.
-- **RxJS is the state pattern, not signals.** `BehaviorSubject`/`Observable`
-  - `FormControl`/`FormGroup` (`@angular/forms`) are used throughout
-    services and components. `signal()` appears exactly once in the whole app
-    (`app.component.ts`, a single piece of trivial local UI state) — don't
-    reach for signals as the default; RxJS is the default here.
+- **RxJS for data, signals for template state.** `BehaviorSubject`/`Observable`
+  and `FormControl`/`FormGroup` (`@angular/forms`) hold shared state in
+  services. Component fields read by a template (`loading`, `recording`, …) are
+  `signal()`s: since Angular 22, components are `OnPush` by default, so
+  changing a plain field doesn't update the view. Don't migrate existing RxJS
+  state to signals.
+- **Toasts** come from `@openng/ngx-toastr`, not `ngx-toastr`.
 - **Imports**: double-quoted strings, sorted (see `import-sorter.json`).
   Formatting is Prettier defaults (no `.prettierrc`; `pretty-quick` runs
   pre-commit via Husky) — double quotes, semicolons, 2-space indent
@@ -93,10 +96,9 @@ translatable:
   container div), and call `editor.destroy()` in `ngOnDestroy`. If this
   turns out to be concretely blocked (not just more code to write), **stop
   and ask before reaching for `ngx-tiptap`.**
-- Neither `@tiptap/*` nor any `prosemirror-*` package is currently a
-  dependency anywhere in this repo (checked all `package.json` files and
-  `package-lock.json`) — this will be a new addition; get sign-off on the
-  exact packages before running `npm install` (see "stop and ask" below).
+- `@tiptap/core`, `@tiptap/pm` and `@tiptap/extensions` (undo, placeholder) are
+  approved and installed at the same version. Anything else needs sign-off
+  first (see "stop and ask" below).
 
 ## Legibility and test scope (decision 8)
 
@@ -114,11 +116,12 @@ translatable:
 
 ## Stop and ask before
 
-- Adding any dependency not already discussed (`@tiptap/core`/`@tiptap/pm`
-  are pre-approved per decision 6; anything else — including `ngx-tiptap` —
+- Adding any dependency not already discussed (`@tiptap/core`,
+  `@tiptap/pm` and `@tiptap/extensions` are approved; anything else — including `ngx-tiptap` —
   needs explicit sign-off first).
 - Changing the `tipTapDoc → readAlongXml` contract (`implementation_plan.md`
-  §4) — it's fixed by the Prompt 1 reference implementation.
+  §4, and
+  its approved extension in §10.2).
 - Any large refactor beyond what a prompt asks for (e.g. don't migrate
   unrelated components to standalone/signals while touching this feature).
 - Touching the align/g2p request contract (`RasService.assembleReadalong$`,
