@@ -7,6 +7,7 @@ import {
   forkJoin,
   retry,
   of,
+  startWith,
   switchMap,
   map,
   throwError,
@@ -40,7 +41,7 @@ import {
 } from "../ras.service";
 import { UploadService } from "../upload.service";
 import { BeamDefaults, SoundswallowerService } from "../soundswallower.service";
-import { StudioService } from "../studio/studio.service";
+import { StudioService, langMode } from "../studio/studio.service";
 import { validateFileType } from "../utils/utils";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { IAudioBuffer } from "standardized-audio-context";
@@ -48,7 +49,7 @@ import {
   docToPlainText,
   docToReadAlongXml,
   plainTextToDoc,
-  readAlongXmlToDoc,
+  parseReadAlongXml,
 } from "../tiptap-text-editor/schema/serializers";
 
 @Component({
@@ -64,6 +65,7 @@ export class UploadComponent implements OnInit {
   protected starting_to_record = signal(false);
   protected recording = signal(false);
   protected has_audio = signal(false);
+  protected has_text = signal(false);
   protected playing = signal(false);
   private player: any = null;
   protected contactLink = environment.packageJson.contact;
@@ -101,6 +103,12 @@ export class UploadComponent implements OnInit {
     this.studioService.audioControl$.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef$))
       .subscribe((audio) => this.uploadService.$currentAudio.next(audio));
+    this.studioService.textControl$.valueChanges
+      .pipe(
+        startWith(this.studioService.textControl$.value),
+        takeUntilDestroyed(this.destroyRef$),
+      )
+      .subscribe((doc) => this.has_text.set(Boolean(doc?.textContent.trim())));
     // uploadService.$currentText stays a plain-text Blob (consumed by
     // DownloadService's zip export), so convert the doc at this boundary.
     this.studioService.textControl$.valueChanges
@@ -518,16 +526,8 @@ Please check it to make sure all words are spelled out completely, e.g. write "4
 
     // The tiptap doc is the source of truth; it's always sent as
     // read-along-1.2 XML, regardless of whether it came from typing or a
-    // file upload.
-    //
-    // POSSIBLE BACKEND BUG: `text_languages` is still sent alongside the
-    // XML's own `xml:lang`/`fallback-langs`. Observed: the backend stamps
-    // `xml:lang`/`fallback-langs` from `text_languages` onto the response
-    // only when `type` is `"text/plain"` — for `"application/readalong+xml"`
-    // (our case, always) it appears to ignore `text_languages` entirely.
-    // We now set `xml:lang` ourselves, so this may be moot, but the web API
-    // silently ignoring `text_languages` for XML input looks worth
-    // confirming/fixing server-side.
+    // file upload. For XML input the backend takes the language from the
+    // XML itself; text_languages is required but only used for plain text.
     const body: ReadAlongRequest = {
       text_languages: [this.studioService.langControl$.value as string, "und"],
       type: "application/readalong+xml",
@@ -703,23 +703,70 @@ Please check it to make sure all words are spelled out completely, e.g. write "4
       return;
     }
 
-    // Parse the file into a doc now (readAlongXml -> tipTapDoc or
-    // plainText -> tipTapDoc), since the doc is
-    // the source of truth from here on, not the raw file.
+    // Parse the file into a doc now, since the doc is the source of truth from
+    // here on, not the raw file.
     this.fileService
       .readFile$(file)
-      .pipe(take(1), takeUntilDestroyed(this.destroyRef$))
-      .subscribe((text) => {
-        this.studioService.textControl$.setValue(
-          isReadAlongXml ? readAlongXmlToDoc(text) : plainTextToDoc(text),
-        );
-        this.toastr.success(
-          $localize`File ` +
-            file.name +
-            $localize` processed. It will be uploaded through an encrypted connection when you go to the next step.`,
-          $localize`Great!`,
-          { timeOut: 10000 },
-        );
+      .pipe(
+        take(1),
+        map((text) =>
+          isReadAlongXml
+            ? parseReadAlongXml(text)
+            : {
+                doc: plainTextToDoc(text),
+                lang: null,
+                hasUnsupportedContent: false,
+              },
+        ),
+        takeUntilDestroyed(this.destroyRef$),
+      )
+      .subscribe({
+        next: ({ doc, lang, hasUnsupportedContent }) => {
+          this.studioService.textControl$.setValue(doc);
+          if (lang) {
+            this.selectLanguage(lang);
+          }
+          if (hasUnsupportedContent) {
+            this.toastr.warning(
+              $localize`Images, silences and text marked as not to be aligned can't be edited here, so they were left out.`,
+              $localize`Some content was not loaded.`,
+              { timeOut: 30000 },
+            );
+          }
+          this.toastr.success(
+            $localize`File ` +
+              file.name +
+              $localize` processed. It will be uploaded through an encrypted connection when you go to the next step.`,
+            $localize`Great!`,
+            { timeOut: 10000 },
+          );
+        },
+        error: (err: Error) => {
+          console.error(err);
+          this.textFileUpload.nativeElement.value = "";
+          this.toastr.error(
+            $localize`No text could be read from the file "${file.name}:fileName:".`,
+            $localize`Sorry!`,
+            { timeOut: 15000 },
+          );
+        },
       });
+  }
+
+  // Used when a file says which language it's in.
+  private selectLanguage(code: string) {
+    if (code === "und") {
+      this.studioService.langMode$.next(langMode.generic);
+    } else if (this.langs.some((lang) => lang.code === code)) {
+      this.studioService.langMode$.next(langMode.specific);
+    } else {
+      this.toastr.warning(
+        $localize`This file's language (${code}:languageCode:) is not available. Please check the language settings.`,
+        $localize`Unknown language.`,
+        { timeOut: 30000 },
+      );
+      return;
+    }
+    this.studioService.langControl$.setValue(code);
   }
 }

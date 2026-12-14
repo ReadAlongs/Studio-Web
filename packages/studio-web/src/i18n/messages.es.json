@@ -129,11 +129,12 @@
     "5448899278320615037": "Cree sus propias historias interactivas que resaltan las palabras a medida que se pronuncian y que se pueden ver offline.",
     "4019963252146086342": "ReadAlong interactivo que resalta el texto a medida que se pronuncia",
     "4939253261247981581": " Usted ya empezó su ReadAlong así que si hace clic en «próximo», borraría ese trabajo y continuaría el tour con los datos de prueba. Cancele el tour si no quiere seguir.",
+    "4505716635689642652": "Eliminar la traducción",
+    "3564500071535462356": "Salto de página",
+    "2746932133389515481": "{$START_TAG_MAT_ICON}insert_page_break{$CLOSE_TAG_MAT_ICON} Insertar salto de página ",
     "8835207011849408799": " Seleccione los datos para empezar a crear su ReadAlong ",
     "8550195538234658887": " Para crear un ReadAlong, solo se necesitan algo de {$START_BOLD_TEXT}texto{$CLOSE_BOLD_TEXT} y el {$START_BOLD_TEXT}audio{$CLOSE_BOLD_TEXT} correspondiente. ",
     "6162693758764653365": "Texto",
-    "2746932133389515481": "{$START_TAG_MAT_ICON}insert_page_break{$CLOSE_TAG_MAT_ICON} Insertar salto de página ",
-    "3564500071535462356": "Salto de página",
     "323794992596449638": "Seleccione un fichero de texto sin formato (.txt) o un fichero temporal del Studio de ReadAlong (.readalong)",
     "5050307465636924350": "{$START_TAG_MAT_ICON}delete{$CLOSE_TAG_MAT_ICON} Borrar ",
     "6329500169661407619": " Escriba o pegue su texto aquí ",
@@ -192,6 +193,11 @@
     "968476464320510530": "El fichero \"{$fileName}\" no es un fichero de texto compatible.",
     "1957629163103268830": "Fichero .readalong demasiado grande. ",
     "6695070918205441013": "Fichero de texto demasiado grande. ",
-    "2722548994886578004": " procesado. El texto se cargará mediante una conexión encriptada cuando pase al próximo paso."
+    "8662246664467432112": "Las imágenes, los silencios y el texto marcado para no alinearse no se pueden editar aquí, así que se omitieron.",
+    "4397735973567005185": "Parte del contenido no se cargó.",
+    "2722548994886578004": " procesado. El texto se cargará mediante una conexión encriptada cuando pase al próximo paso.",
+    "9198260648645312014": "No se pudo leer ningún texto del fichero \"{$fileName}\".",
+    "5707378048882070424": "El idioma de este fichero ({$languageCode}) no está disponible. Por favor revise la configuración de idioma.",
+    "1381508934942271461": "Idioma desconocido."
   }
 }

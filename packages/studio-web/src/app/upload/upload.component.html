@@ -88,9 +88,7 @@
                 <button
                   i18n="Text download button"
                   mat-button
-                  [disabled]="
-                    !studioService.textControl$.value?.textContent?.trim()
-                  "
+                  [disabled]="!has_text()"
                   (click)="downloadText()"
                   aria-label="Text download button"
                   class="pr-0"
@@ -312,10 +310,10 @@
             <mat-radio-group
               name="langMode"
               aria-label="Language Model"
-              [value]="studioService.langMode$.value"
+              [value]="studioService.langMode$ | async"
             ></mat-radio-group>
             <mat-radio-button
-              [checked]="studioService.langMode$.value === 'generic'"
+              [checked]="(studioService.langMode$ | async) === 'generic'"
               (change)="toggleLangMode($event)"
               color="primary"
               i18n="generic language radio"
@@ -330,7 +328,7 @@
           >
             <mat-radio-button
               class="col-md-3 justify-content-start"
-              [checked]="studioService.langMode$.value === 'specific'"
+              [checked]="(studioService.langMode$ | async) === 'specific'"
               (change)="toggleLangMode($event)"
               color="primary"
               i18n="specific language radio"

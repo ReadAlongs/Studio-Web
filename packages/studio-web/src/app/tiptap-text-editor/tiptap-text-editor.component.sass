@@ -41,6 +41,28 @@
     ::ng-deep p[data-type="sentence"]
         margin: 0
 
+    // TipTap only supplies the placeholder text; showing it is up to us.
+    ::ng-deep p.is-editor-empty::before
+        content: attr(data-placeholder)
+        float: left
+        height: 0
+        color: #666
+        pointer-events: none
+
+    ::ng-deep .sentence-translations
+        padding-left: 1rem
+        font-size: 0.875rem
+        font-style: italic
+        color: #666
+        user-select: none
+
+        button
+            margin-left: 0.25rem
+            border: none
+            background: none
+            color: inherit
+            font-style: normal
+
     ::ng-deep hr[data-type="pagebreak"]
         margin: 0.5rem 0
 

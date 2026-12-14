@@ -1,24 +1,56 @@
 import { Fragment, Node as PMNode } from "@tiptap/pm/model";
 
-import { emptyDoc, schema } from "./nodes";
+import { Translation, emptyDoc, schema } from "./nodes";
 
 const XML_DECLARATION = "<?xml version='1.0' encoding='utf-8'?>";
 
+// Line separators a plain-text source may use. Includes the vertical tab that
+// Word copies for a soft line break.
+export const LINE_BREAK = /\r\n|[\r\n\v\f\u0085\u2028\u2029]/;
+
+// XML 1.0 has no way to represent these, even escaped, and the backend rejects
+// the whole document if it finds one.
+const XML_ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+
 function escapeXmlText(text: string): string {
   return text
+    .replace(XML_ILLEGAL, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 }
 
+function escapeXmlAttribute(value: string): string {
+  return escapeXmlText(value).replace(/"/g, "&quot;");
+}
+
+function serializeTranslation({ text, lang }: Translation): string {
+  const langAttribute = lang ? ` xml:lang="${escapeXmlAttribute(lang)}"` : "";
+  return `<s do-not-align="true" class="sentence__translation"${langAttribute}>${escapeXmlText(text)}</s>`;
+}
+
 function serializeSentence(sentence: PMNode): string {
-  return `<s>${escapeXmlText(sentence.textContent)}</s>`;
+  const translations: Translation[] = sentence.attrs["translations"];
+  return [
+    `<s>${escapeXmlText(sentence.textContent)}</s>`,
+    ...translations.map(serializeTranslation),
+  ].join("");
 }
 
 function serializeParagraph(paragraph: PMNode): string {
   const sentences: string[] = [];
   paragraph.forEach((sentence) => sentences.push(serializeSentence(sentence)));
   return `<p>${sentences.join("")}</p>`;
+}
+
+// A paragraph with zero sentence children (as opposed to one empty sentence)
+// renders as a childless <div>, which collapses to no visible height. Holding
+// an empty sentence, as live typing's blank lines do (schema/nodes.ts's
+// Sentence Enter handler), is what makes it show up as a blank line.
+function emptyParagraph(): PMNode {
+  return schema.nodes["paragraph"].create(null, [
+    schema.nodes["sentence"].create(),
+  ]);
 }
 
 function isEmptyParagraph(paragraph: PMNode): boolean {
@@ -33,6 +65,9 @@ function isEmptyParagraph(paragraph: PMNode): boolean {
 // runs (a deliberate larger gap) scale from there — matching how
 // plainTextToDoc treats a run of blank lines, but applied here to whatever
 // the live doc actually contains, not just parsed plain text.
+//
+// Blank lines at the end of a page are dropped: they show nothing, and the web
+// component finds where a page ends from the last word of its last paragraph.
 function serializePageParagraphs(paragraphs: PMNode[]): string[] {
   const result: string[] = [];
   let emptyRun = 0;
@@ -51,7 +86,6 @@ function serializePageParagraphs(paragraphs: PMNode[]): string[] {
       result.push(serializeParagraph(paragraph));
     }
   }
-  flushEmptyRun();
   return result;
 }
 
@@ -59,8 +93,10 @@ function serializePageParagraphs(paragraphs: PMNode[]): string[] {
  * Serializes a TipTap doc to read-along-1.2 XML: pagebreak-delimited runs
  * of paragraphs become `<div type="page">`, paragraphs become `<p>`,
  * sentences become `<s>` holding plain text (the backend tokenizes and runs
- * g2p itself; `<w>` only appears in what it returns). Language is embedded
- * as `xml:lang`/`fallback-langs` on `<text>`.
+ * g2p itself; `<w>` only appears in what it returns). A sentence's
+ * translations follow it as `do-not-align` sentences, which the backend passes
+ * through untouched. Language is embedded as `xml:lang`/`fallback-langs` on
+ * `<text>`.
  */
 export function docToReadAlongXml(doc: PMNode, lang: string = "und"): string {
   const pages: PMNode[][] = [[]];
@@ -76,42 +112,109 @@ export function docToReadAlongXml(doc: PMNode, lang: string = "und"): string {
     .filter((paragraphXml) => paragraphXml.length > 0)
     .map((paragraphXml) => `<div type="page">${paragraphXml.join("")}</div>`)
     .join("");
-  return `${XML_DECLARATION}\n<read-along version="1.2"><text xml:lang="${lang}" fallback-langs="und"><body>${divs}</body></text></read-along>`;
+  return `${XML_DECLARATION}\n<read-along version="1.2"><text xml:lang="${escapeXmlAttribute(lang)}" fallback-langs="und"><body>${divs}</body></text></read-along>`;
+}
+
+export interface ParsedReadAlong {
+  doc: PMNode;
+  /** The document's language, or null if the file doesn't say. */
+  lang: string | null;
+  /** True if the file has content the editor can't represent. */
+  hasUnsupportedContent: boolean;
+}
+
+const DO_NOT_ALIGN = '[do-not-align="true"]';
+
+function isTranslation(sentence: Element): boolean {
+  return /translation/.test(sentence.getAttribute("class") ?? "");
+}
+
+// Files may be indented, so line breaks in the XML aren't part of the text.
+function normalizedText(element: Element): string {
+  return (element.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+function parseParagraph(paragraph: Element): PMNode {
+  const sentences: { text: string; translations: Translation[] }[] = [];
+  paragraph.querySelectorAll("s").forEach((s) => {
+    const text = normalizedText(s);
+    if (isTranslation(s)) {
+      sentences
+        .at(-1)
+        ?.translations.push({ text, lang: s.getAttribute("xml:lang") });
+    } else if (!s.matches(DO_NOT_ALIGN)) {
+      sentences.push({ text, translations: [] });
+    }
+  });
+  if (sentences.length === 0) {
+    return emptyParagraph();
+  }
+  return schema.nodes["paragraph"].create(
+    null,
+    sentences.map(({ text, translations }) =>
+      schema.nodes["sentence"].create(
+        { translations },
+        text ? schema.text(text) : undefined,
+      ),
+    ),
+  );
+}
+
+// Inverse of serializePageParagraphs' collapsing: gives a page the blank lines
+// it would have if it had been typed, so that paragraph breaks are visible and
+// spacer paragraphs survive being saved again.
+function withBlankLines(paragraphs: PMNode[]): PMNode[] {
+  return paragraphs.flatMap((paragraph, i) => {
+    if (isEmptyParagraph(paragraph)) {
+      return [paragraph, paragraph];
+    }
+    const followsText = i > 0 && !isEmptyParagraph(paragraphs[i - 1]);
+    return followsText ? [emptyParagraph(), paragraph] : [paragraph];
+  });
 }
 
 /**
- * Inverse of docToReadAlongXml. `.textContent` on each `<s>` discards any
- * `<w>`/`ARPABET`/`id` markup a real uploaded `.readalong` file may have.
+ * Inverse of docToReadAlongXml. Taking the text of each `<s>` discards the
+ * `<w>`/`ARPABET`/`id` markup of an aligned file, which the backend
+ * regenerates. Throws if the file isn't a ReadAlong with text in it.
  */
-export function readAlongXmlToDoc(xml: string): PMNode {
+export function parseReadAlongXml(xml: string): ParsedReadAlong {
   const xmlDoc = new DOMParser().parseFromString(xml, "application/xml");
   if (xmlDoc.querySelector("parsererror")) {
     throw new Error("Could not parse read-along XML.");
   }
 
+  // Pages are optional in the format; without them, it's all one page.
   const pageDivs = Array.from(xmlDoc.querySelectorAll('div[type="page"]'));
+  const pages = pageDivs.length > 0 ? pageDivs : [xmlDoc.documentElement];
   const blocks: PMNode[] = [];
-  pageDivs.forEach((div, i) => {
-    if (i > 0) {
-      blocks.push(schema.nodes["pagebreak"].create());
-    }
-    Array.from(div.querySelectorAll(":scope > p")).forEach((p) => {
-      const sentences = Array.from(p.querySelectorAll(":scope > s")).map(
-        (s) => {
-          const text = s.textContent ?? "";
-          return schema.nodes["sentence"].create(
-            null,
-            text.length > 0 ? schema.text(text) : undefined,
-          );
-        },
-      );
-      blocks.push(schema.nodes["paragraph"].create(null, sentences));
+  pages
+    .map((page) =>
+      Array.from(page.querySelectorAll("p")).filter(
+        (p) => !p.closest(DO_NOT_ALIGN),
+      ),
+    )
+    .filter((paragraphs) => paragraphs.length > 0)
+    .forEach((paragraphs, i) => {
+      if (i > 0) {
+        blocks.push(schema.nodes["pagebreak"].create());
+      }
+      blocks.push(...withBlankLines(paragraphs.map(parseParagraph)));
     });
-  });
 
-  return blocks.length > 0
-    ? schema.nodes["doc"].create(null, blocks)
-    : emptyDoc();
+  const doc = schema.nodes["doc"].create(null, blocks);
+  if (!doc.textContent.trim()) {
+    throw new Error("No text found in read-along XML.");
+  }
+  return {
+    doc,
+    lang: xmlDoc.querySelector("text")?.getAttribute("xml:lang") || null,
+    hasUnsupportedContent:
+      xmlDoc.querySelector("graphic, anchor, silence") !== null ||
+      Array.from(xmlDoc.querySelectorAll(DO_NOT_ALIGN)).some(
+        (element) => !isTranslation(element),
+      ),
+  };
 }
 
 /**
@@ -131,18 +234,10 @@ export function readAlongXmlToDoc(xml: string): PMNode {
  * visual gap once docToReadAlongXml's spacer collapsing runs.
  */
 export function plainTextToDoc(text: string): PMNode {
-  const lines = text.split(/\r\n|\r|\n/);
+  const lines = text.split(LINE_BREAK);
   const blocks: PMNode[] = [];
   let current: string[] = [];
   let blankRun = 0;
-
-  // A paragraph with zero sentence children (as opposed to one empty
-  // sentence) renders as a childless <div>, which collapses to no visible
-  // height — matching live typing's blank-line paragraphs (schema/nodes.ts's
-  // Sentence Enter handler) here is what makes a pasted blank line actually
-  // show up as a blank line in the editor.
-  const emptyParagraph = () =>
-    schema.nodes["paragraph"].create(null, [schema.nodes["sentence"].create()]);
 
   const flushCurrent = () => {
     if (current.length === 0) {
@@ -195,17 +290,25 @@ export function plainTextToDoc(text: string): PMNode {
  * selection's `Slice.content` instead of a whole doc — same shape, both
  * expose `forEach` over their top-level page/paragraph/pagebreak children).
  * Each paragraph's sentences join with "\n"; an explicit `pagebreak` exports
- * as two blank lines and an empty paragraph as one — the inverse of
+ * as two blank lines and an empty paragraph as one, and adjacent paragraphs
+ * (as in an uploaded `.readalong`) get one between them — the inverse of
  * plainTextToDoc's page/paragraph-break convention, so copying out and
  * pasting back in round-trips. One-way export, not a round-trip contract in
  * itself.
  */
 export function docToPlainText(content: PMNode | Fragment): string {
   const paragraphTexts: string[] = [];
+  let afterText = false;
   content.forEach((node) => {
     if (node.type.name === "pagebreak") {
       paragraphTexts.push("", "");
+      afterText = false;
     } else {
+      const hasText = !isEmptyParagraph(node);
+      if (hasText && afterText) {
+        paragraphTexts.push("");
+      }
+      afterText = hasText;
       const sentenceLines: string[] = [];
       node.forEach((sentence) => sentenceLines.push(sentence.textContent));
       paragraphTexts.push(sentenceLines.join("\n"));

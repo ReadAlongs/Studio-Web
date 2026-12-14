@@ -1,5 +1,5 @@
 import { Editor } from "@tiptap/core";
-import { Node as PMNode } from "@tiptap/pm/model";
+import { Fragment, Node as PMNode, Slice } from "@tiptap/pm/model";
 import { Placeholder } from "@tiptap/extensions/placeholder";
 
 import {
@@ -19,7 +19,11 @@ import {
   emptyDoc,
   schemaExtensions,
 } from "./schema/nodes";
-import { docToPlainText, plainTextToDoc } from "./schema/serializers";
+import {
+  LINE_BREAK,
+  docToPlainText,
+  plainTextToDoc,
+} from "./schema/serializers";
 
 @Component({
   selector: "app-tiptap-text-editor",
@@ -79,37 +83,49 @@ export class TiptapTextEditorComponent
       // editable DOM node (what Playwright's getByTestId(...).fill() needs),
       // not on our static container div.
       editorProps: {
-        attributes: { "data-test-id": this.testId },
+        attributes: {
+          "data-test-id": this.testId,
+          "aria-label": this.placeholder,
+          "aria-multiline": "true",
+          // Browsers don't have dictionaries for most of our languages.
+          spellcheck: "false",
+        },
         // Copying out needs to produce the same plain-text convention that
         // plainTextToDoc reads back in (pagebreak -> two blank lines, an
         // empty paragraph -> one) — otherwise the default DOM-based copy
         // (an atomic pagebreak's <hr> has no text content) silently drops
         // page breaks on copy/paste round trips.
         clipboardTextSerializer: (slice) => docToPlainText(slice.content),
-        // Paste normalization (implementation_plan.md §4a / Prompt 2):
-        // always strip incoming content to plain text and rebuild it via
-        // plainTextToDoc, rather than letting the schema's parseHTML rules
-        // interpret whatever HTML the clipboard offers — that's the only
-        // way to guarantee no bold/italic/link survives a paste, since the
-        // schema has no marks to begin with but pasted markup could still
-        // carry structure parseHTML would otherwise honor.
-        handlePaste: (_view, event) => {
+        // Content copied from this editor keeps its structure, so that moving
+        // text around doesn't lose its translations. Everything else is
+        // reduced to plain text and rebuilt by plainTextToDoc, rather than
+        // letting parseHTML interpret whatever markup the clipboard offers.
+        handlePaste: (view, event) => {
+          const html = event.clipboardData?.getData("text/html") ?? "";
+          if (html.includes("data-pm-slice") && html.includes("data-type=")) {
+            return false;
+          }
           const text = event.clipboardData?.getData("text/plain");
           if (!text) {
             return false;
           }
-          event.preventDefault();
-          const content = plainTextToDoc(text).toJSON().content ?? [];
-          // A blank editor's cursor sits inside the placeholder empty
-          // sentence, a collapsed position; inserting block-level content
-          // there breaks out of it rather than consuming it, leaving that
-          // empty paragraph as a stray leading block. Replace the whole doc
-          // in that case instead of inserting at the cursor.
-          if (this.editor!.isEmpty) {
-            this.editor!.commands.setContent(content);
+          // A final line break ends the last line; it isn't a blank line.
+          const lines = text.replace(/(\r\n|\r|\n)$/, "");
+          const { tr } = view.state;
+          if (/[\r\n\v\f\u0085\u2028\u2029]/.test(lines)) {
+            // The editor has its own instance of the schema, so nodes have to
+            // be rebuilt for it. maxOpen lets the first and last lines join
+            // the text around the cursor, instead of breaking out into
+            // paragraphs of their own.
+            const content = Fragment.fromJSON(
+              view.state.schema,
+              plainTextToDoc(lines).toJSON().content,
+            );
+            tr.replaceSelection(Slice.maxOpen(content));
           } else {
-            this.editor!.commands.insertContent(content);
+            tr.insertText(lines);
           }
+          view.dispatch(tr.scrollIntoView());
           return true;
         },
       },

@@ -1,8 +1,9 @@
 import { schema } from "./nodes";
 import {
+  docToPlainText,
   docToReadAlongXml,
+  parseReadAlongXml,
   plainTextToDoc,
-  readAlongXmlToDoc,
 } from "./serializers";
 
 describe("tipTapDoc <-> readAlongXml", () => {
@@ -18,10 +19,53 @@ describe("tipTapDoc <-> readAlongXml", () => {
       ]),
     ]);
 
-    const xml = docToReadAlongXml(doc);
-    const roundTripped = readAlongXmlToDoc(xml);
+    const { doc: roundTripped, lang } = parseReadAlongXml(
+      docToReadAlongXml(doc, "dan"),
+    );
 
     expect(roundTripped.toJSON()).toEqual(doc.toJSON());
+    expect(lang).toBe("dan");
+  });
+
+  const page = (content: string) =>
+    `<read-along version="1.2"><text><body><div type="page">${content}</div></body></text></read-along>`;
+
+  it("keeps translations on their sentence instead of making them text to align", () => {
+    const content =
+      "<p><s>Hej</s>" +
+      '<s do-not-align="true" class="sentence__translation" xml:lang="eng">Hello</s>' +
+      "<s>verden</s></p>";
+
+    const { doc, hasUnsupportedContent } = parseReadAlongXml(page(content));
+
+    expect(doc.textContent).toBe("Hejverden");
+    expect(hasUnsupportedContent).toBeFalse();
+    expect(docToReadAlongXml(doc)).toContain(content);
+  });
+
+  it("keeps paragraph breaks and spacers when a file is loaded and saved", () => {
+    const content =
+      "<p><s>One</s></p><p><s>Two</s></p><p><s></s></p><p><s>Three</s></p>";
+    const { doc } = parseReadAlongXml(page(content));
+    expect(docToReadAlongXml(doc)).toContain(content);
+    expect(docToPlainText(doc)).toContain("One\n\nTwo");
+  });
+
+  it("reports content it has to leave out", () => {
+    const { hasUnsupportedContent } = parseReadAlongXml(
+      page('<p><s>Hej</s></p><graphic url="image.png"/>'),
+    );
+    expect(hasUnsupportedContent).toBeTrue();
+  });
+
+  it("rejects files with no text to load", () => {
+    expect(() => parseReadAlongXml("<read-along><text>")).toThrowError();
+    expect(() => parseReadAlongXml(page(""))).toThrowError();
+  });
+
+  it("drops characters that XML can't contain", () => {
+    const xml = docToReadAlongXml(plainTextToDoc("one\u0000 two\vthree"));
+    expect(xml).toContain("<s>one two</s><s>three</s>");
   });
 });
 
@@ -104,5 +148,19 @@ describe("plainTextToDoc", () => {
     ]);
 
     expect(doc.toJSON()).toEqual(expected.toJSON());
+  });
+});
+
+describe("docToPlainText", () => {
+  it("separates adjacent paragraphs, so they survive a round trip", () => {
+    const paragraph = (text: string) =>
+      schema.nodes["paragraph"].create(null, [
+        schema.nodes["sentence"].create(null, schema.text(text)),
+      ]);
+    const doc = schema.nodes["doc"].create(null, [
+      paragraph("One."),
+      paragraph("Two."),
+    ]);
+    expect(docToPlainText(doc)).toBe("One.\n\nTwo.");
   });
 });

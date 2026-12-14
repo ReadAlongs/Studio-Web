@@ -1,7 +1,7 @@
 import { Editor, getSchema, Node } from "@tiptap/core";
 import { Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { Decoration, DecorationSet, EditorView } from "@tiptap/pm/view";
 import { UndoRedo } from "@tiptap/extensions/undo-redo";
 
 // tipTapDoc -> (paragraph | pagebreak)*
@@ -31,17 +31,119 @@ export const Paragraph = Node.create({
   },
 });
 
+export interface Translation {
+  text: string;
+  lang: string | null;
+}
+
+// Pasted HTML can carry anything in this attribute, so check its shape.
+function parseTranslations(json: string | null): Translation[] {
+  try {
+    const parsed = JSON.parse(json ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed
+          .filter((t) => typeof t?.text === "string")
+          .map(({ text, lang }) => ({
+            text,
+            lang: typeof lang === "string" ? lang : null,
+          }))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+// Shown after the sentence rather than inside it, so it can't interfere with
+// the cursor or with typing at the end of the sentence.
+function translationsWidget(translations: Translation[]) {
+  return (view: EditorView, getPos: () => number | undefined) => {
+    const dom = document.createElement("div");
+    dom.className = "sentence-translations";
+    dom.contentEditable = "false";
+    translations.forEach((translation, index) => {
+      const line = dom.appendChild(document.createElement("div"));
+      const text = line.appendChild(document.createElement("span"));
+      text.textContent = translation.text;
+      if (translation.lang) {
+        text.lang = translation.lang;
+      }
+      const remove = line.appendChild(document.createElement("button"));
+      remove.type = "button";
+      remove.textContent = "×";
+      remove.title = $localize`Remove translation`;
+      remove.setAttribute("aria-label", remove.title);
+      remove.addEventListener("click", () => {
+        const pos = getPos();
+        const sentence =
+          pos === undefined ? null : view.state.doc.resolve(pos).nodeBefore;
+        if (pos === undefined || !sentence) {
+          return;
+        }
+        view.dispatch(
+          view.state.tr.setNodeAttribute(
+            pos - sentence.nodeSize,
+            "translations",
+            translations.filter((_, i) => i !== index),
+          ),
+        );
+      });
+    });
+    return dom;
+  };
+}
+
 // sentence holds plain inline text; rendered as its own line within a
 // paragraph, since "each line becomes a sentence"
 // needs a visual line break per sentence, not per paragraph.
 export const Sentence = Node.create({
   name: "sentence",
   content: "text*",
+  addAttributes() {
+    return {
+      // An attribute rather than document text, so translations never reach
+      // alignment, word positions or the size limit. Splitting a sentence
+      // leaves them on the first half.
+      translations: {
+        default: [],
+        keepOnSplit: false,
+        parseHTML: (element) =>
+          parseTranslations(element.getAttribute("data-translations")),
+        renderHTML: ({ translations }) =>
+          translations.length > 0
+            ? { "data-translations": JSON.stringify(translations) }
+            : {},
+      },
+    };
+  },
   parseHTML() {
     return [{ tag: 'p[data-type="sentence"]' }];
   },
-  renderHTML() {
-    return ["p", { "data-type": "sentence" }, 0];
+  renderHTML({ HTMLAttributes }) {
+    return ["p", { "data-type": "sentence", ...HTMLAttributes }, 0];
+  },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          decorations: (state) => {
+            const decorations: Decoration[] = [];
+            state.doc.descendants((node, pos) => {
+              const translations: Translation[] = node.attrs["translations"];
+              if (node.type.name === "sentence" && translations.length > 0) {
+                decorations.push(
+                  Decoration.widget(
+                    pos + node.nodeSize,
+                    translationsWidget(translations),
+                    { side: -1, key: JSON.stringify(translations) },
+                  ),
+                );
+              }
+            });
+            return DecorationSet.create(state.doc, decorations);
+          },
+        },
+      }),
+    ];
   },
   addKeyboardShortcuts() {
     return {
@@ -54,7 +156,24 @@ export const Sentence = Node.create({
       // a time.
       Enter: () => {
         const editor = this.editor;
-        const { $from } = editor.state.selection;
+        const { $from, empty } = editor.state.selection;
+        // At the start of a sentence, open the blank line above it: a normal
+        // split would leave the translations behind on the blank half.
+        if (
+          empty &&
+          $from.parent.type.name === "sentence" &&
+          $from.parent.content.size > 0 &&
+          $from.parentOffset === 0
+        ) {
+          return editor
+            .chain()
+            .command(({ tr }) => {
+              tr.insert($from.before(), $from.parent.type.create());
+              return true;
+            })
+            .scrollIntoView()
+            .run();
+        }
         if (
           $from.parent.type.name !== "sentence" ||
           $from.parent.content.size > 0

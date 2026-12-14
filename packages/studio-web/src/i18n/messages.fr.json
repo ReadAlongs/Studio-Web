@@ -129,11 +129,12 @@
     "5448899278320615037": "Créer vos propres contes interactifs multimédias, accessibles hors connexion, qui surlignent les mots en les lisant à voix haute.",
     "4019963252146086342": "ReadAlong interactif, sur lequel les mots sont surlignés lorsqu'ils sont lus à voix haute",
     "4939253261247981581": " Vous avez déjà inséré des données, par contre, alors cliquer Continuer va effacer vos données et continuer la visite guidée avec des données de démonstration. Annulez la visite si vous ne voulez pas perdre vos données.",
+    "4505716635689642652": "Supprimer la traduction",
+    "3564500071535462356": "Saut de page",
+    "2746932133389515481": "{$START_TAG_MAT_ICON}insert_page_break{$CLOSE_TAG_MAT_ICON} Insérer un saut de page ",
     "8835207011849408799": " Sélectionner des données pour commencer votre ReadAlong ",
     "8550195538234658887": " Pour créer un ReadAlong, nous n'avons besoin que du {$START_BOLD_TEXT}texte{$CLOSE_BOLD_TEXT} et d'un enregistrement {$START_BOLD_TEXT}audio{$CLOSE_BOLD_TEXT} correspondant. ",
     "6162693758764653365": "Texte",
-    "2746932133389515481": "{$START_TAG_MAT_ICON}insert_page_break{$CLOSE_TAG_MAT_ICON} Insérer un saut de page ",
-    "3564500071535462356": "Saut de page",
     "323794992596449638": "Sélectionnez un fichier de texte brut (.txt) ou un fichier ReadAlong Studio (.readalong)",
     "5050307465636924350": "{$START_TAG_MAT_ICON}delete{$CLOSE_TAG_MAT_ICON} Effacer ",
     "6329500169661407619": " Rédigez ou collez votre texte ici ",
@@ -192,6 +193,11 @@
     "968476464320510530": "Le fichier \"{$fileName}\" n'est pas un fichier texte compatible.",
     "1957629163103268830": "Fichier .readalong trop gros. ",
     "6695070918205441013": "Fichier texte trop gros. ",
-    "2722548994886578004": " lu. Il sera téléversé à l'aide d'une connexion chiffrée quand vous passerez à la prochaine étape."
+    "8662246664467432112": "Les images, les silences et le texte à ne pas aligner ne peuvent pas être modifiés ici; ils ont donc été omis.",
+    "4397735973567005185": "Une partie du contenu n'a pas été chargée.",
+    "2722548994886578004": " lu. Il sera téléversé à l'aide d'une connexion chiffrée quand vous passerez à la prochaine étape.",
+    "9198260648645312014": "Aucun texte n'a pu être lu dans le fichier \"{$fileName}\".",
+    "5707378048882070424": "La langue de ce fichier ({$languageCode}) n'est pas disponible. Prière de vérifier les paramètres de langue.",
+    "1381508934942271461": "Langue inconnue."
   }
 }

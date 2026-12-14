@@ -1,7 +1,11 @@
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { TiptapTextEditorComponent } from "./tiptap-text-editor.component";
-import { docToReadAlongXml } from "./schema/serializers";
+import {
+  docToReadAlongXml,
+  parseReadAlongXml,
+  plainTextToDoc,
+} from "./schema/serializers";
 import { MaterialModule } from "../material.module";
 
 describe("TiptapTextEditorComponent", () => {
@@ -23,8 +27,91 @@ describe("TiptapTextEditorComponent", () => {
     fixture.destroy();
   });
 
+  const paste = (data: Record<string, string>) => {
+    const clipboardData = new DataTransfer();
+    Object.entries(data).forEach(([type, value]) =>
+      clipboardData.setData(type, value),
+    );
+    (component as any).editor.view.dom.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  };
+
+  const pressEnter = () =>
+    (component as any).editor.view.dom.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
   it("should create", () => {
     expect(component).toBeTruthy();
+  });
+
+  it("pastes into the middle of a sentence without splitting it", () => {
+    const editor = (component as any).editor;
+    const selectWorld = () => {
+      component.writeValue(plainTextToDoc("Hello world. Bye."));
+      editor.commands.setTextSelection({ from: 8, to: 13 });
+    };
+
+    selectWorld();
+    paste({ "text/plain": "there\n" });
+    expect(docToReadAlongXml(editor.state.doc)).toContain(
+      "<p><s>Hello there. Bye.</s></p>",
+    );
+
+    selectWorld();
+    paste({ "text/plain": "you\nand me" });
+    expect(docToReadAlongXml(editor.state.doc)).toContain(
+      "<p><s>Hello you</s><s>and me. Bye.</s></p>",
+    );
+  });
+
+  describe("with a translated sentence", () => {
+    const translated =
+      '<p><s>Hej verden</s><s do-not-align="true" class="sentence__translation" xml:lang="eng">Hello</s></p>';
+    const xml = () => docToReadAlongXml((component as any).editor.state.doc);
+
+    beforeEach(() => {
+      component.writeValue(
+        parseReadAlongXml(
+          `<read-along><text><body>${translated}</body></text></read-along>`,
+        ).doc,
+      );
+    });
+
+    it("shows the translation and lets it be removed", () => {
+      const widget = fixture.nativeElement.querySelector(
+        ".sentence-translations",
+      );
+      expect(widget.textContent).toContain("Hello");
+      widget.querySelector("button").click();
+      expect(xml()).toContain("<p><s>Hej verden</s></p>");
+    });
+
+    it("keeps the translation when cut and pasted within the editor", () => {
+      const editor = (component as any).editor;
+      editor.commands.selectAll();
+      const { dom } = editor.view.serializeForClipboard(
+        editor.state.selection.content(),
+      );
+      component.writeValue(null);
+      paste({ "text/html": dom.innerHTML, "text/plain": "Hej verden" });
+      expect(xml()).toContain(translated);
+    });
+
+    it("keeps the translation with its text when a line is opened above", () => {
+      (component as any).editor.commands.setTextSelection(2);
+      pressEnter();
+      expect(xml()).toContain(translated.replace("<p>", "<p><s></s>"));
+    });
   });
 
   it("normalizes a paste with a two-blank-line gap into a page break", () => {
@@ -32,15 +119,7 @@ describe("TiptapTextEditorComponent", () => {
     // exercises the isEmpty branch in handlePaste, not just the
     // normalization logic (already covered by serializers.spec.ts).
     const editor = (component as any).editor;
-    const dataTransfer = new DataTransfer();
-    dataTransfer.setData("text/plain", "Hello world.\n\n\nGoodbye world.");
-    editor.view.dom.dispatchEvent(
-      new ClipboardEvent("paste", {
-        clipboardData: dataTransfer,
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
+    paste({ "text/plain": "Hello world.\n\n\nGoodbye world." });
 
     const blocks = editor.getJSON().content.map((node: any) => node.type);
     expect(blocks).toEqual(["paragraph", "pagebreak", "paragraph"]);
@@ -189,14 +268,6 @@ describe("TiptapTextEditorComponent", () => {
 
   it("turns Enter-on-an-empty-line into a paragraph break while typing live", () => {
     const editor = (component as any).editor;
-    const pressEnter = () =>
-      editor.view.dom.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Enter",
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
 
     // "hello" [Enter] "hello" [Enter][Enter] "hello" [Enter][Enter][Enter] "hello"
     editor.commands.focus("end");

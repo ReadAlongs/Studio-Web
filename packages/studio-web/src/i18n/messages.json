@@ -129,6 +129,7 @@
     "5448899278320615037": "Create your own offline compatible interactive multimedia stories that highlight words as they are spoken.",
     "4019963252146086342": "Interactive ReadAlong that highlights text as it is spoken",
     "4939253261247981581": " You already started some work, though, so clicking next will erase it and continue the tour with demonstration data. Cancel the tour if you don't want to do this.",
+    "4505716635689642652": "Remove translation",
     "3564500071535462356": "Page break",
     "2746932133389515481": "{$START_TAG_MAT_ICON}insert_page_break{$CLOSE_TAG_MAT_ICON} Insert page break ",
     "8835207011849408799": " Select data to start creating your ReadAlong ",
@@ -192,6 +193,11 @@
     "968476464320510530": "The file \"{$fileName}\" is not a compatible text file.",
     "1957629163103268830": ".readalong file too large. ",
     "6695070918205441013": "Text file too large. ",
-    "2722548994886578004": " processed. It will be uploaded through an encrypted connection when you go to the next step."
+    "8662246664467432112": "Images, silences and text marked as not to be aligned can't be edited here, so they were left out.",
+    "4397735973567005185": "Some content was not loaded.",
+    "2722548994886578004": " processed. It will be uploaded through an encrypted connection when you go to the next step.",
+    "9198260648645312014": "No text could be read from the file \"{$fileName}\".",
+    "5707378048882070424": "This file's language ({$languageCode}) is not available. Please check the language settings.",
+    "1381508934942271461": "Unknown language."
   }
 }

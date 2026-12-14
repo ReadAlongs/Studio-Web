@@ -636,11 +636,16 @@ otherwise mark the view for checking.
 
 ### 10.4 Remaining work
 
-- [ ] **#598** — rebase on `main`; fix the #598 findings in §10.1; translations
-      and language round trip; structured copy/paste within the editor. One
-      focused spec each for paste, translations, language and bad XML.
-- [ ] **#599** — rebase on #598; fix its findings; warn when an uploaded
-      `.readalong` refers to images it doesn't contain.
+- [x] **#598** — rebased on `main`; #598 findings in §10.1 fixed; translations
+      and language round trip; structured copy/paste within the editor.
+      `readAlongXmlToDoc` became `parseReadAlongXml`, which also returns the
+      file's language and whether anything had to be left out (images,
+      silences, `do-not-align` text other than translations), so the user can
+      be told. Loading a file adds the blank lines typing would have made, so
+      paragraph breaks are visible. Blank lines at the end of a page are no
+      longer serialized.
+- [ ] **#599** — rebase on #598; fix its findings. (The warning
+      about images that can't be loaded is already in #598.)
 - [ ] Merge #598 and #599 back to back, so users never see the version with
       both the toggle and the new editor.
 - [ ] **Offline HTML PR** — extract the Editor's file parsing into a shared
