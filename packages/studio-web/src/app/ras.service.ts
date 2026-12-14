@@ -17,6 +17,15 @@ export interface ReadAlong {
   log: string | null;
 }
 
+/** Body of a 422 response from /assemble. */
+export interface AssembleError {
+  detail: string;
+  // Only present when g2p failed on specific words:
+  g2p_error_words?: string[];
+  /** The request's document, tokenized, with the words g2p managed. */
+  partial_ras?: string;
+}
+
 export interface ReadAlongRequest {
   input?: string;
   type?: string;

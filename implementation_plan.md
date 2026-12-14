@@ -388,6 +388,8 @@ code.
 
 ## 6. Highlighting approach
 
+> Implemented with a different way of locating words; see §10.4.
+
 - Implemented as ProseMirror **decorations** (`DecorationSet` in a small
   TipTap `Extension`'s plugin state) — **never** marks. Decorations live only
   in `EditorView` render state; they are not part of the document, don't
@@ -558,7 +560,7 @@ traceability; each is now reflected inline in the section noted:
       code path is enough.
 
 - [ ] **Review follow-ups** — see §10.4 for the list and PR split.
-- [ ] **Prompt 3** (its own PR) — Token-precise highlight decorations driven by
+- [x] **Prompt 3** (its own PR) — Token-precise highlight decorations driven by
       `g2p_error_words`/`partial_ras` on 422, extending `reportRasError`.
       One spec (decoration placement + clears on edit, with a repeated-token
       case).
@@ -653,8 +655,11 @@ otherwise mark the view for checking.
       preload; image thumbnails with replace/remove; move page up/down; images
       in "Save a copy"; carry custom CSS through. The confirmation must mention
       audio as well as text.
-- [ ] **Highlighting PR** (Prompt 3, §6) — independent of the previous one.
-      The backend already returns `g2p_error_words` and `partial_ras`, and
-      `dev.ap/text-overlay` has word-mapping code to borrow from. Also restore
-      the "write 42 as forty two" message: the backend's 422 no longer contains
-      the "is empty" text that triggers it.
+- [x] **Highlighting PR** (Prompt 3, §6), stacked on #599. Differs from §6 in
+      how it finds the words: sentence text comes back from `/assemble` exactly
+      as sent, so a `<w>`'s offset within its `<s>` is its position in our
+      sentence, and the editor never has to split text into words itself. A word
+      has failed if its `ARPABET` is empty or it is in `g2p_error_words`,
+      because the backend can keep invalid output for a failed word. The "write
+      42 as forty two" message now depends on `g2p_error_words`, not on the
+      wording of `detail`.

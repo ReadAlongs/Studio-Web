@@ -1,7 +1,7 @@
 import { of } from "rxjs";
 import { ToastrModule, ToastrService } from "@openng/ngx-toastr";
 
-import { provideHttpClient } from "@angular/common/http";
+import { HttpErrorResponse, provideHttpClient } from "@angular/common/http";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { FormsModule, ReactiveFormsModule } from "@angular/forms";
 import { MatDialog } from "@angular/material/dialog";
@@ -110,5 +110,26 @@ describe("UploadComponent", () => {
         confirmed ? "Uploaded text." : "Existing text.",
       );
     });
+  });
+
+  it("highlights the words g2p failed on instead of showing the raw error", () => {
+    component.studioService.textControl$.setValue(plainTextToDoc("I am 42"));
+    component.reportRasError(
+      new HttpErrorResponse({
+        status: 422,
+        error: {
+          detail: "g2p could not be performed",
+          g2p_error_words: ["42"],
+          partial_ras:
+            '<read-along><s><w ARPABET="AY">I</w> <w ARPABET="AE M">am</w> <w ARPABET="">42</w></s></read-along>',
+        },
+      }),
+    );
+    expect(fixture.nativeElement.querySelector(".g2p-error").textContent).toBe(
+      "42",
+    );
+    const { error } = (component as any).toastr;
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.calls.mostRecent().args[0]).toContain("highlighted words: 42");
   });
 });
