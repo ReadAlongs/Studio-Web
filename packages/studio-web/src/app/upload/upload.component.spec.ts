@@ -1,8 +1,10 @@
-import { ToastrModule } from "@openng/ngx-toastr";
+import { of } from "rxjs";
+import { ToastrModule, ToastrService } from "@openng/ngx-toastr";
 
 import { provideHttpClient } from "@angular/common/http";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { FormsModule, ReactiveFormsModule } from "@angular/forms";
+import { MatDialog } from "@angular/material/dialog";
 import { BrowserAnimationsModule } from "@angular/platform-browser/animations";
 
 import { MaterialModule } from "../material.module";
@@ -26,7 +28,22 @@ describe("UploadComponent", () => {
         MaterialModule,
       ],
       declarations: [UploadComponent, TiptapTextEditorComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        // Real toasts render an actual overlay component asynchronously,
+        // which can outlive a test that's already moved on to the next
+        // spec's TestBed reset — a spy keeps these tests hermetic.
+        {
+          provide: ToastrService,
+          useValue: jasmine.createSpyObj("ToastrService", [
+            "success",
+            "error",
+            "warning",
+            "clear",
+          ]),
+        },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(UploadComponent);
@@ -58,11 +75,40 @@ describe("UploadComponent", () => {
   });
 
   it("keeps the current text when an uploaded file can't be read", async () => {
-    const errorSpy = spyOn((component as any).toastr, "error");
+    const { error } = (component as any).toastr;
+    stubConfirmation(true);
     const doc = plainTextToDoc("Existing text.");
     component.studioService.textControl$.setValue(doc);
     await upload("broken.readalong", "<read-along><text>");
-    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1);
     expect(component.studioService.textControl$.value).toBe(doc);
+  });
+
+  const stubConfirmation = (confirmed: boolean) =>
+    spyOn((component as any).dialog as MatDialog, "open").and.returnValue({
+      afterClosed: () => of(confirmed),
+    } as any);
+
+  it("loads an uploaded text file directly when the editor is empty", async () => {
+    const dialogSpy = stubConfirmation(false);
+    await upload("hello.txt", "Hello from a file.");
+    expect(dialogSpy).not.toHaveBeenCalled();
+    expect(component.studioService.textControl$.value?.textContent).toBe(
+      "Hello from a file.",
+    );
+  });
+
+  [true, false].forEach((confirmed) => {
+    it(`${confirmed ? "replaces" : "keeps"} existing text when the upload is ${confirmed ? "confirmed" : "cancelled"}`, async () => {
+      const dialogSpy = stubConfirmation(confirmed);
+      component.studioService.textControl$.setValue(
+        plainTextToDoc("Existing text."),
+      );
+      await upload("uploaded.txt", "Uploaded text.");
+      expect(dialogSpy).toHaveBeenCalledTimes(1);
+      expect(component.studioService.textControl$.value?.textContent).toBe(
+        confirmed ? "Uploaded text." : "Existing text.",
+      );
+    });
   });
 });
