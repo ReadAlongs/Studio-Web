@@ -125,6 +125,25 @@ context("Testing end user enabled settings", () => {
       cy.getAllLocalStorage();
     });
   });
+  [
+    [360, 640],
+    [667, 375],
+  ].forEach(([width, height]) => {
+    it(`can save settings at ${width}×${height} without a covered control`, () => {
+      cy.viewport(width, height);
+      cy.readalong().within(() => {
+        cy.get("[data-test-id=settings-button]").click();
+        cy.get("[data-test-id=settings-auto-pause]").click();
+        cy.get("[data-test-id=settings-save]")
+          .should("be.enabled")
+          .click()
+          .should("be.disabled");
+        cy.get("[data-test-id=reset]").should("be.enabled").click();
+        cy.get("[data-test-id=settings-close-button]").click();
+        cy.get("[data-test-id=settings]").should("not.exist");
+      });
+    });
+  });
   it("has version information", () => {
     cy.readalong().within(() => {
       cy.get("[data-test-id=settings-button]").click();
