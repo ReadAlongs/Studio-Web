@@ -90,6 +90,9 @@
 
   & > .content {
     flex-grow: 10;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
 
     & p {
       cursor: pointer;
@@ -113,10 +116,7 @@
     }
 
     p.version {
-      position: absolute;
-      bottom: 35px;
-      left: 0;
-      right: 0;
+      margin-top: auto;
       text-align: center;
     }
 
