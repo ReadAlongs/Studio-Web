@@ -36,6 +36,7 @@ import { ConfirmDialogComponent } from "../shared/confirm-dialog/confirm-dialog.
 import { FileService } from "../file.service";
 import { MicrophoneService } from "../microphone.service";
 import {
+  AssembleError,
   RasService,
   ReadAlong,
   ReadAlongRequest,
@@ -47,6 +48,7 @@ import { StudioService, langMode } from "../studio/studio.service";
 import { validateFileType } from "../utils/utils";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { IAudioBuffer } from "standardized-audio-context";
+import { TiptapTextEditorComponent } from "../tiptap-text-editor/tiptap-text-editor.component";
 import {
   docToPlainText,
   docToReadAlongXml,
@@ -83,6 +85,8 @@ export class UploadComponent implements OnInit {
   private textFileUpload: ElementRef<HTMLFormElement>;
   @ViewChild("audioFileUpload")
   private audioFileUpload: ElementRef<HTMLFormElement>;
+  @ViewChild(TiptapTextEditorComponent)
+  private textEditor?: TiptapTextEditorComponent;
   @Output() public stepChange = new EventEmitter<any[]>();
 
   // value passed to input[type=file] accept's attribute which expects
@@ -183,7 +187,21 @@ export class UploadComponent implements OnInit {
 
   reportRasError(err: HttpErrorResponse) {
     if (err.status == 422) {
-      if (err.error.detail.includes("is empty")) {
+      const {
+        detail,
+        g2p_error_words: errorWords,
+        partial_ras: partialRas,
+      }: AssembleError = err.error;
+      if (errorWords?.length && partialRas) {
+        if (this.textEditor?.showG2pErrors(errorWords, partialRas)) {
+          this.toastr.error(
+            $localize`We don't know how to pronounce the highlighted words: ${errorWords.join(", ")}:words:.
+Please make sure all words are spelled out completely, e.g. write "42" as "forty two", and check the language settings.`,
+            $localize`Pronunciation mapping issues.`,
+            { timeOut: 180000, closeButton: true, tapToDismiss: false },
+          );
+          return;
+        }
         this.toastr.error(
           $localize`Your text may contain unpronounceable characters or numbers.
 Please check it to make sure all words are spelled out completely, e.g. write "42" as "forty two".`,
@@ -191,7 +209,7 @@ Please check it to make sure all words are spelled out completely, e.g. write "4
           { timeOut: 30000 },
         );
       }
-      this.toastr.error(err.error.detail, $localize`Text processing failed.`, {
+      this.toastr.error(detail, $localize`Text processing failed.`, {
         timeOut: 180000,
         closeButton: true,
         tapToDismiss: false,
@@ -499,6 +517,8 @@ Please check it to make sure all words are spelled out completely, e.g. write "4
     if (!isValid) {
       return;
     }
+
+    this.textEditor?.clearG2pErrors();
 
     // Show progress bar
     this.loading.set(true);
