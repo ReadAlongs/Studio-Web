@@ -73,22 +73,32 @@ Please host all assets on your server, include the font and package imports defi
       return false;
     } else {
       const sentence_nodes = doc.querySelectorAll(
-        "s:not(.sentence__translation)",
+        "s:not(.translation):not(.sentence__translation)",
       );
-      // represents all translation nodes that have already been added
-      const translation_node_ids = new Set(
-        Array.from(doc.querySelectorAll(".editable__translation")).map(
-          (t_node) => t_node.id,
-        ),
-      );
-      //update current text or remove deleted translation
+      const sourceIds = new Set(Array.from(sentence_nodes, (s) => s.id));
+      const translated = new Set<string>();
+      const nextId = (source: string) => {
+        let n = 0;
+        while (doc.getElementById(source + "tr" + n)) n++;
+        return source + "tr" + n;
+      };
+
+      // Older files either reused the source ID or placed the translation
+      // immediately after its source without a sentence-id link.
       doc
         .querySelectorAll("s.translation, s.sentence__translation")
         .forEach((sentence: Element) => {
-          const sentenceID: string = sentence.hasAttribute("sentence-id")
-            ? (sentence.getAttribute("sentence-id") as string)
-            : sentence.id;
-          if (sentenceID in translations) {
+          const sentenceID =
+            sentence.getAttribute("sentence-id") ||
+            (sourceIds.has(sentence.id)
+              ? sentence.id
+              : sentence.previousElementSibling?.id);
+          if (sentenceID && sentenceID in translations) {
+            translated.add(sentenceID);
+            sentence.setAttribute("sentence-id", sentenceID);
+            if (!sentence.id || sourceIds.has(sentence.id)) {
+              sentence.id = nextId(sentenceID);
+            }
             sentence.textContent = translations[sentenceID];
           } else {
             //remove deleted translations
@@ -97,14 +107,11 @@ Please host all assets on your server, include the font and package imports defi
         });
       // Add new translations
       sentence_nodes.forEach((sentence: Element) => {
-        if (
-          sentence.id in translations &&
-          !translation_node_ids.has(sentence.id)
-        ) {
+        if (sentence.id in translations && !translated.has(sentence.id)) {
           // No namespaces!! NO! NO! NO!
           let newSentence = document.createElementNS(null, "s");
           newSentence.setAttribute("do-not-align", "true");
-          newSentence.setAttribute("id", `${sentence.id}`);
+          newSentence.id = nextId(sentence.id);
           newSentence.setAttribute("sentence-id", sentence.id);
           newSentence.setAttribute(
             "class",
